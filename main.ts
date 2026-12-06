@@ -150,7 +150,7 @@ const stories: Story[] = [
   { tag: 'UNITED STATES', color: NAVY, head: ['PILOT SAVED BY', 'DRONE BOAT'], detail: ['F-16 DOWN NEAR HORMUZ;', 'PILOT IN GOOD SHAPE'] },
   { tag: 'PAKISTAN', color: TEAL, head: ['MINE RAID ENDS', 'IN BLOODSHED'], detail: ['BLF RAID; 8 KILLED,', '7 ATTACKERS DEAD'] },
   { tag: 'GAMBIA', color: PLUM, head: ['BARROW LEADS', 'GAMBIA COUNT'], detail: ['DEC 5 VOTE; EARLY', 'RESULTS FAVOUR HIM'] },
-  { tag: 'QATAR', color: GREEN, head: ['DOHA FORUM', 'OPENS IN QATAR'], detail: ['24TH EDITION; SYRIAN', 'PRESIDENT ATTENDS'] },
+  { tag: 'QATAR', color: GREEN, head: ['DOHA FORUM', 'OPENS IN QATAR'], detail: ['PRESIDENT AL-SHARAA', 'ARRIVES IN DOHA'] },
   { tag: 'FRANCE', color: RED, head: ['FRANCE DEPORTS', 'ACTIVIST MALM'], detail: ['CLIMATE ACADEMIC HELD', 'IN PARIS ONE DAY'] },
   { tag: 'FRANCE-RUSSIA', color: AMBER, head: ['SPAT OVER FAKE', 'MACRON RECORD'], detail: ['ENVOYS SUMMONED OVER', 'FABRICATED TALK'] },
   { tag: 'EUROPEAN UNION', color: STEEL, head: ['EU READIES NEW', 'RUSSIA CURBS'], detail: ['SANCTIONS OVER ATTACKS', 'ON UKRAINE CIVILIANS'] },

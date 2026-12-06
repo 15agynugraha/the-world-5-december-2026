@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/news-image-20261205/15agynugraha/the-world-5-december-2026/rank.svg)](https://make.fun/bounty/news-image-20261205/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261205)
 [![reward](https://make.fun/badge/news-image-20261205/15agynugraha/the-world-5-december-2026/reward.svg)](https://make.fun/bounty/news-image-20261205?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261205)
 
-A one-day world news front page: "THE WORLD — Saturday 5 December 2026". The program draws a 1024x1024 PNG entirely in code (Node 22, standard library only, no network): a masthead dating the day, eight story cards covering the Americas, South Asia, West Africa, the Gulf, Western Europe and global institutions, and a Doha Forum context bar. Every headline is compiled from wire reports of 4–5 December 2026.
+A one-day world news front page: "THE WORLD — Saturday 5 December 2026". The program draws a 1024x1024 PNG entirely in code (Node 22, standard library only, no network): a masthead dating the day, eight story cards covering North America, South Asia, West Africa, the Gulf and Europe, and a Doha Forum context bar. Every headline is compiled from wire reports of 5 December 2026.
 
 ## Run it
 

@@ -133,7 +133,8 @@ fill(0, 0, WIDTH, HEIGHT, PAPER);
 // masthead: navy plate, thick crimson underline, white inner rule
 fill(0, 0, WIDTH, 112, NAVY);
 fill(0, 112, WIDTH, 8, CRIMSON);
-fill(0, 120, WIDTH, 2, RULE);
+fill(0, 120, WIDTH, 2, INK);
+fill(0, 123, WIDTH, 1, INK);
 drawStr('THE WORLD', 40, 28, 7, BONE);
 alignRight(984, 30, 3, 'SATURDAY', BONE);
 alignRight(984, 62, 3, '5 DECEMBER 2026', BONE);

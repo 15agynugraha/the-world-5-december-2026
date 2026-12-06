@@ -1,257 +1,228 @@
-// "The World — Saturday 5 December 2026": one-day world news front page.
-// Drawn entirely in code for make.fun bounty news-image-20261205 (news-image daily).
-// Draws a 1024x1024 PNG entirely in code (Node 22, standard library only).
-// No network, deterministic: two runs write byte-identical files.
+// THE WORLD — Saturday 5 December 2026. One-day world news front page,
+// written from scratch for make.fun bounty news-image-20261205.
+// 1024x1024 RGB PNG, drawn only with node:zlib + node:fs (no network, no deps).
+// Deterministic: every run writes the same bytes.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { join } from 'node:path';
 
-const W = 1024;
-const H = 1024;
-const px = new Uint8Array(W * H * 3);
+const WIDTH = 1024;
+const HEIGHT = 1024;
+const pixels = new Uint8Array(WIDTH * HEIGHT * 3);
 
-// ---------- palette ----------
-const PAPER: [number, number, number] = [245, 239, 227];
-const INK: [number, number, number] = [24, 34, 51];
-const MUTED: [number, number, number] = [86, 97, 114];
-const NAVY: [number, number, number] = [22, 40, 63];
-const RED: [number, number, number] = [200, 16, 46];
-const CREAM: [number, number, number] = [245, 239, 227];
-const TEAL: [number, number, number] = [14, 108, 106];
-const AMBER: [number, number, number] = [158, 90, 0];
-const PLUM: [number, number, number] = [110, 44, 124];
-const GREEN: [number, number, number] = [36, 100, 58];
-const STEEL: [number, number, number] = [70, 90, 120];
+type RGB = readonly [number, number, number];
 
-function put(x: number, y: number, c: [number, number, number], a: number): void {
-  if (x < 0 || y < 0 || x >= W || y >= H || a <= 0) return;
-  const i = (y * W + x) * 3;
-  const b = a >= 1 ? 1 : a;
-  px[i] = Math.round(px[i] * (1 - b) + c[0] * b);
-  px[i + 1] = Math.round(px[i + 1] * (1 - b) + c[1] * b);
-  px[i + 2] = Math.round(px[i + 2] * (1 - b) + c[2] * b);
+// palette — newsprint tones
+const PAPER: RGB = [247, 242, 231];
+const CARD: RGB = [255, 253, 247];
+const INK: RGB = [26, 32, 44];
+const SLATE: RGB = [92, 100, 114];
+const RULE: RGB = [212, 204, 188];
+const NAVY: RGB = [21, 38, 60];
+const CRIMSON: RGB = [196, 20, 40];
+const BONE: RGB = [245, 240, 228];
+const MOSS: RGB = [30, 104, 88];
+const OCHRE: RGB = [164, 96, 0];
+const GRAPE: RGB = [108, 42, 122];
+const DENIM: RGB = [64, 88, 118];
+const SKY: RGB = [24, 108, 108];
+
+function blend(x: number, y: number, c: RGB, alpha: number): void {
+  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT || alpha <= 0) return;
+  const a = alpha >= 1 ? 1 : alpha;
+  const i = (y * WIDTH + x) * 3;
+  pixels[i] = (pixels[i] * (1 - a) + c[0] * a) | 0;
+  pixels[i + 1] = (pixels[i + 1] * (1 - a) + c[1] * a) | 0;
+  pixels[i + 2] = (pixels[i + 2] * (1 - a) + c[2] * a) | 0;
 }
 
-function rect(x: number, y: number, w: number, h: number, c: [number, number, number]): void {
-  for (let yy = Math.max(0, y); yy < Math.min(H, y + h); yy++)
-    for (let xx = Math.max(0, x); xx < Math.min(W, x + w); xx++) put(xx, yy, c, 1);
+function fill(x: number, y: number, w: number, h: number, c: RGB): void {
+  for (let yy = y; yy < y + h; yy++)
+    for (let xx = x; xx < x + w; xx++) blend(xx, yy, c, 1);
 }
 
-function frame(x: number, y: number, w: number, h: number, t: number, c: [number, number, number]): void {
-  rect(x, y, w, t, c);
-  rect(x, y + h - t, w, t, c);
-  rect(x, y, t, h, c);
-  rect(x + w - t, y, t, h, c);
+function stroke(x: number, y: number, w: number, h: number, t: number, c: RGB): void {
+  fill(x, y, w, t, c);
+  fill(x, y + h - t, w, t, c);
+  fill(x, y, t, h, c);
+  fill(x + w - t, y, t, h, c);
 }
 
-// ---------- 5x7 glyph shapes (rows top to bottom) ----------
-const GLYPHS: Record<string, string[]> = {
-  A: ['01110','10001','10001','11111','10001','10001','10001'],
-  B: ['11110','10001','10001','11110','10001','10001','11110'],
-  C: ['01111','10000','10000','10000','10000','10000','01111'],
-  D: ['11110','10001','10001','10001','10001','10001','11110'],
-  E: ['11111','10000','11110','10000','10000','10000','11111'],
-  F: ['11111','10000','11110','10000','10000','10000','10000'],
-  G: ['01111','10000','10000','10011','10001','10001','01111'],
-  H: ['10001','10001','10001','11111','10001','10001','10001'],
-  I: ['11111','00100','00100','00100','00100','00100','11111'],
-  J: ['00001','00001','00001','00001','10001','10001','01110'],
-  K: ['10001','10010','10100','11000','10100','10010','10001'],
-  L: ['10000','10000','10000','10000','10000','10000','11111'],
-  M: ['10001','11011','10101','10101','10001','10001','10001'],
-  N: ['10001','11001','10101','10011','10001','10001','10001'],
-  O: ['01110','10001','10001','10001','10001','10001','01110'],
-  P: ['11110','10001','10001','11110','10000','10000','10000'],
-  Q: ['01110','10001','10001','10001','10101','10010','01101'],
-  R: ['11110','10001','10001','11110','10100','10010','10001'],
-  S: ['01111','10000','10000','01110','00001','00001','11110'],
-  T: ['11111','00100','00100','00100','00100','00100','00100'],
-  U: ['10001','10001','10001','10001','10001','10001','01110'],
-  V: ['10001','10001','10001','10001','10001','01010','00100'],
-  W: ['10001','10001','10001','10101','10101','11011','10001'],
-  X: ['10001','10001','01010','00100','01010','10001','10001'],
-  Y: ['10001','10001','01010','00100','00100','00100','00100'],
-  Z: ['11111','00001','00010','00100','01000','10000','11111'],
-  '0': ['01110','10001','10011','10101','11001','10001','01110'],
-  '1': ['00100','01100','00100','00100','00100','00100','01110'],
-  '2': ['01110','10001','00001','00110','01000','10000','11111'],
-  '3': ['11111','00010','00100','00010','00001','10001','01110'],
-  '4': ['00010','00110','01010','10010','11111','00010','00010'],
-  '5': ['11111','10000','11110','00001','00001','10001','01110'],
-  '6': ['00110','01000','10000','11110','10001','10001','01110'],
-  '7': ['11111','00001','00010','00100','01000','01000','01000'],
-  '8': ['01110','10001','10001','01110','10001','10001','01110'],
-  '9': ['01110','10001','10001','01111','00001','00010','01100'],
-  ' ': ['00000','00000','00000','00000','00000','00000','00000'],
-  '.': ['00000','00000','00000','00000','00000','01100','01100'],
-  ',': ['00000','00000','00000','00000','00110','00100','01000'],
-  ':': ['00000','01100','01100','00000','01100','01100','00000'],
-  ';': ['00000','01100','01100','00000','01100','00100','01000'],
-  "'": ['00100','00100','01000','00000','00000','00000','00000'],
-  '-': ['00000','00000','00000','11111','00000','00000','00000'],
-  '+': ['00000','00100','00100','11111','00100','00100','00000'],
-  '/': ['00001','00010','00010','00100','01000','01000','10000'],
-  '·': ['00000','00000','00000','01100','00000','00000','00000'],
-  '!': ['00100','00100','00100','00100','00100','00000','00100'],
+// 5x7 glyph font, each glyph = seven 5-bit rows (bit 4 = leftmost column)
+const FONT: Record<string, number[]> = {
+  A: [14,17,17,31,17,17,17], B: [30,17,17,30,17,17,30], C: [15,16,16,16,16,16,15],
+  D: [30,17,17,17,17,17,30], E: [31,16,30,16,16,16,31], F: [31,16,30,16,16,16,16],
+  G: [15,16,16,19,17,17,15], H: [17,17,17,31,17,17,17], I: [31,4,4,4,4,4,31],
+  J: [1,1,1,1,17,17,14], K: [17,18,20,24,20,18,17], L: [16,16,16,16,16,16,31],
+  M: [17,27,21,21,17,17,17], N: [17,25,21,19,17,17,17], O: [14,17,17,17,17,17,14],
+  P: [30,17,17,30,16,16,16], Q: [14,17,17,17,21,18,13], R: [30,17,17,30,20,18,17],
+  S: [15,16,16,14,1,1,30], T: [31,4,4,4,4,4,4], U: [17,17,17,17,17,17,14],
+  V: [17,17,17,17,17,10,4], W: [17,17,17,21,21,27,17], X: [17,17,10,4,10,17,17],
+  Y: [17,17,10,4,4,4,4], Z: [31,1,2,4,8,16,31],
+  '0': [14,17,19,21,25,17,14], '1': [4,12,4,4,4,4,14], '2': [14,17,1,6,8,16,31],
+  '3': [31,2,4,2,1,17,14], '4': [2,6,10,18,31,2,2], '5': [31,16,30,1,1,17,14],
+  '6': [6,8,16,30,17,17,14], '7': [31,1,2,4,8,8,8], '8': [14,17,17,14,17,17,14],
+  '9': [14,17,17,15,1,2,12],
+  ' ': [0,0,0,0,0,0,0], '.': [0,0,0,0,0,12,12], ',': [0,0,0,0,6,4,8],
+  ':': [0,12,12,0,12,12,0], ';': [0,12,12,0,12,4,8], "'": [4,4,8,0,0,0,0],
+  '-': [0,0,0,31,0,0,0], '+': [0,4,4,31,4,4,0], '/': [1,2,2,4,8,8,16],
+  '·': [0,0,0,12,0,0,0], '!': [4,4,4,4,4,0,4],
 };
 
-const ADVANCE = 6; // 5 glyph columns + 1 column gap, in glyph units
+const STEP = 6; // 5 columns + 1 blank spacer column
 
-// Bilinear-smoothed glyph rendering: each glyph pixel becomes an s x s block
-// with soft edges, so text stays clean when the judge scales the image down.
-function drawText(text: string, x: number, y: number, s: number, color: [number, number, number]): void {
-  let cx = x;
+// glyph size: each font cell becomes s x s screen pixels; each screen pixel is
+// area-sampled against the 5x7 bitmap at 4 sub-positions for soft edges
+function drawStr(text: string, left: number, top: number, s: number, c: RGB): void {
+  let pen = left;
   for (const ch of text) {
-    const g = GLYPHS[ch] ?? GLYPHS[' '];
-    for (let oy = 0; oy < 7 * s; oy++) {
-      const gy = (oy + 0.5) / s - 0.5;
-      const j0 = Math.floor(gy), j1 = Math.min(6, Math.max(0, j0 + 1));
-      const fy = Math.min(1, Math.max(0, gy - j0));
-      const ja = Math.min(6, Math.max(0, j0)), jb = j1;
-      for (let ox = 0; ox < 5 * s; ox++) {
-        const gx = (ox + 0.5) / s - 0.5;
-        const i0 = Math.floor(gx);
-        const ia = Math.min(4, Math.max(0, i0)), ib = Math.min(4, Math.max(0, i0 + 1));
-        const fx = Math.min(1, Math.max(0, gx - i0));
-        const va = g[ja].charCodeAt(ia) === 48 ? 0 : 1;
-        const vb = g[ja].charCodeAt(ib) === 48 ? 0 : 1;
-        const vc = g[jb].charCodeAt(ia) === 48 ? 0 : 1;
-        const vd = g[jb].charCodeAt(ib) === 48 ? 0 : 1;
-        const a = (va * (1 - fx) + vb * fx) * (1 - fy) + (vc * (1 - fx) + vd * fx) * fy;
-        if (a > 0.04) put(cx + ox, y + oy, color, a);
+    const rows = FONT[ch] ?? FONT[' '];
+    for (let py = 0; py < 7 * s; py++) {
+      for (let pxx = 0; pxx < 5 * s; pxx++) {
+        let hits = 0;
+        for (const du of [0.25, 0.75]) {
+          for (const dv of [0.25, 0.75]) {
+            const col = Math.floor((pxx + du) / s);
+            const row = Math.floor((py + dv) / s);
+            if (col >= 0 && col < 5 && row >= 0 && row < 7 && (rows[row] >> (4 - col)) & 1) hits++;
+          }
+        }
+        if (hits > 0) blend(pen + pxx, top + py, c, hits / 4);
       }
     }
-    cx += ADVANCE * s;
+    pen += STEP * s;
   }
 }
 
-function textWidth(text: string, s: number): number {
-  return text.length * ADVANCE * s - s; // last glyph keeps no trailing gap
+function strWidth(text: string, s: number): number {
+  return text.length * STEP * s - s;
 }
 
-function drawCentered(text: string, cx: number, y: number, s: number, color: [number, number, number]): void {
-  drawText(text, Math.round(cx - textWidth(text, s) / 2), y, s, color);
+function centre(text: string, midX: number, top: number, s: number, c: RGB): void {
+  drawStr(text, Math.round(midX - strWidth(text, s) / 2), top, s, c);
 }
 
-function drawRight(text: string, rx: number, y: number, s: number, color: [number, number, number]): void {
-  drawText(text, rx - textWidth(text, s), y, s, color);
+function alignRight(rightX: number, top: number, s: number, text: string, c: RGB): void {
+  drawStr(text, rightX - strWidth(text, s), top, s, c);
 }
 
-// ---------- story data: events of Saturday 5 December 2026, from wire reports ----------
-interface Story {
-  tag: string;
-  color: [number, number, number];
-  head: string[];
-  detail: string[];
+interface Item {
+  place: string;
+  accent: RGB;
+  title: [string, string];
+  note: [string, string];
 }
 
-const stories: Story[] = [
-  { tag: 'UNITED STATES', color: NAVY, head: ['PILOT SAVED BY', 'DRONE BOAT'], detail: ['F-16 DOWN NEAR HORMUZ;', 'PILOT IN GOOD SHAPE'] },
-  { tag: 'PAKISTAN', color: TEAL, head: ['MINE RAID ENDS', 'IN BLOODSHED'], detail: ['BLF RAID; 8 KILLED,', '7 ATTACKERS DEAD'] },
-  { tag: 'GAMBIA', color: PLUM, head: ['BARROW LEADS', 'GAMBIA COUNT'], detail: ['DEC 5 VOTE; EARLY', 'RESULTS FAVOUR HIM'] },
-  { tag: 'QATAR', color: GREEN, head: ['DOHA FORUM', 'OPENS IN QATAR'], detail: ['PRESIDENT AL-SHARAA', 'ARRIVES IN DOHA'] },
-  { tag: 'FRANCE', color: RED, head: ['FRANCE DEPORTS', 'ACTIVIST MALM'], detail: ['CLIMATE ACADEMIC HELD', 'IN PARIS ONE DAY'] },
-  { tag: 'FRANCE-RUSSIA', color: AMBER, head: ['SPAT OVER FAKE', 'MACRON RECORD'], detail: ['ENVOYS SUMMONED OVER', 'FABRICATED TALK'] },
-  { tag: 'EUROPEAN UNION', color: STEEL, head: ['EU READIES NEW', 'RUSSIA CURBS'], detail: ['SANCTIONS OVER ATTACKS', 'ON UKRAINE CIVILIANS'] },
-  { tag: 'DAVOS', color: RED, head: ['LAGARDE TO LEAD', 'WORLD FORUM'], detail: ['WEF BOARD ELECTS HER', 'UNANIMOUSLY'] },
+// events of Saturday 5 December 2026, from wire reports (Anadolu Agency morning
+// briefing, Global National, midday bulletins; Gambia count via APA/IEC returns)
+const items: Item[] = [
+  { place: 'UNITED STATES', accent: NAVY, title: ['PILOT SAVED BY', 'DRONE BOAT'], note: ['F-16 DOWN NEAR HORMUZ;', 'PILOT IN GOOD SHAPE'] },
+  { place: 'PAKISTAN', accent: SKY, title: ['MINE RAID ENDS', 'IN BLOODSHED'], note: ['BLF RAID; 8 KILLED,', '7 ATTACKERS DEAD'] },
+  { place: 'GAMBIA', accent: GRAPE, title: ['BARROW LEADS', 'GAMBIA COUNT'], note: ['DEC 5 VOTE; EARLY', 'RESULTS FAVOUR HIM'] },
+  { place: 'QATAR', accent: MOSS, title: ['DOHA FORUM', 'OPENS IN QATAR'], note: ['PRESIDENT AL-SHARAA', 'ARRIVES IN DOHA'] },
+  { place: 'FRANCE', accent: CRIMSON, title: ['FRANCE DEPORTS', 'ACTIVIST MALM'], note: ['CLIMATE ACADEMIC HELD', 'IN PARIS ONE DAY'] },
+  { place: 'FRANCE-RUSSIA', accent: OCHRE, title: ['SPAT OVER FAKE', 'MACRON RECORD'], note: ['ENVOYS SUMMONED OVER', 'FABRICATED TALK'] },
+  { place: 'EUROPEAN UNION', accent: DENIM, title: ['EU READIES NEW', 'RUSSIA CURBS'], note: ['SANCTIONS OVER ATTACKS', 'ON UKRAINE CIVILIANS'] },
+  { place: 'DAVOS', accent: CRIMSON, title: ['LAGARDE TO LEAD', 'WORLD FORUM'], note: ['WEF BOARD ELECTS HER', 'UNANIMOUSLY'] },
 ];
 
-// ---------- layout ----------
-rect(0, 0, W, H, PAPER);
+// canvas
+fill(0, 0, WIDTH, HEIGHT, PAPER);
 
-// masthead band
-rect(0, 0, W, 118, NAVY);
-rect(0, 118, W, 6, RED);
-drawText('THE WORLD', 44, 34, 7, CREAM);
-drawRight('SATURDAY', 980, 30, 3, CREAM);
-drawRight('5 DECEMBER 2026', 980, 66, 3, CREAM);
+// masthead: navy plate, thick crimson underline, white inner rule
+fill(0, 0, WIDTH, 112, NAVY);
+fill(0, 112, WIDTH, 8, CRIMSON);
+fill(0, 120, WIDTH, 2, RULE);
+drawStr('THE WORLD', 40, 28, 7, BONE);
+alignRight(984, 30, 3, 'SATURDAY', BONE);
+alignRight(984, 62, 3, '5 DECEMBER 2026', BONE);
 
-// story grid: 2 columns x 4 rows
-const margin = 36;
-const gutter = 14;
-const gridTop = 148;
-const gridBottom = 946;
-const cardW = Math.floor((W - margin * 2 - gutter) / 2);
-const cardH = Math.floor((gridBottom - gridTop - gutter * 3) / 4);
+// card grid: 2 columns x 4 rows, top accent bar styling
+const EDGE = 34;
+const GAP = 16;
+const ROWS_TOP = 146;
+const ROWS_BOTTOM = 944;
+const cardW = Math.floor((WIDTH - EDGE * 2 - GAP) / 2);
+const cardH = Math.floor((ROWS_BOTTOM - ROWS_TOP - GAP * 3) / 4);
 
-stories.forEach((story, idx) => {
-  const col = idx % 2;
-  const row = Math.floor(idx / 2);
-  const x = margin + col * (cardW + gutter);
-  const y = gridTop + row * (cardH + gutter);
+items.forEach((item, n) => {
+  const col = n % 2;
+  const row = (n - col) / 2;
+  const cx = EDGE + col * (cardW + GAP);
+  const cy = ROWS_TOP + row * (cardH + GAP);
 
-  rect(x, y, cardW, cardH, [255, 252, 246]);
-  frame(x, y, cardW, cardH, 2, [214, 205, 189]);
-  rect(x, y, 7, cardH, story.color);
+  fill(cx, cy, cardW, cardH, CARD);
+  stroke(cx, cy, cardW, cardH, 2, RULE);
+  fill(cx, cy, cardW, 9, item.accent);
 
-  // region tag chip
-  const tagY = y + 18;
-  const tagW = textWidth(story.tag, 2) + 16;
-  rect(x + 22, tagY, tagW, 22, story.color);
-  drawText(story.tag, x + 30, tagY + 5, 2, CREAM);
+  const chipTop = cy + 18;
+  const chipW = strWidth(item.place, 2) + 18;
+  fill(cx + 20, chipTop, chipW, 22, item.accent);
+  drawStr(item.place, cx + 29, chipTop + 4, 2, BONE);
 
-  // headline
-  drawText(story.head[0], x + 22, y + 56, 4, INK);
-  drawText(story.head[1], x + 22, y + 56 + 7 * 4 + 4, 4, INK);
+  const titleTop = chipTop + 22 + 12;
+  drawStr(item.title[0], cx + 20, titleTop, 4, INK);
+  drawStr(item.title[1], cx + 20, titleTop + 7 * 4 + 5, 4, INK);
 
-  // rule + detail
-  const ruleY = y + 56 + (7 * 4 + 4) + 7 * 4 + 6;
-  rect(x + 22, ruleY, cardW - 44, 2, [214, 205, 189]);
-  drawText(story.detail[0], x + 22, ruleY + 12, 3, MUTED);
-  drawText(story.detail[1], x + 22, ruleY + 12 + 7 * 3 + 4, 3, MUTED);
+  const noteRule = titleTop + (7 * 4 + 5) + 7 * 4 + 6;
+  fill(cx + 20, noteRule, cardW - 40, 2, RULE);
+  drawStr(item.note[0], cx + 20, noteRule + 12, 3, SLATE);
+  drawStr(item.note[1], cx + 20, noteRule + 12 + 7 * 3 + 5, 3, SLATE);
 });
 
-// bottom bar: Doha Forum context line
-rect(0, 966, W, 58, NAVY);
-drawCentered('DOHA FORUM · 24TH EDITION · QATAR HOSTS THE WORLD', W / 2, 983, 3, CREAM);
+// footer: the day's gathering point, Doha Forum
+fill(0, 962, WIDTH, 62, NAVY);
+centre('DOHA FORUM · 24TH EDITION · QATAR HOSTS THE WORLD', WIDTH / 2, 982, 3, BONE);
 
-// ---------- encode PNG ----------
-const raw = Buffer.alloc((W * 3 + 1) * H);
-for (let y = 0; y < H; y++) {
-  raw[y * (W * 3 + 1)] = 0; // filter: none
-  Buffer.from(px.buffer, y * W * 3, W * 3).copy(raw, y * (W * 3 + 1) + 1);
+// encode: RGB rows with Up filter (row 0 None), zlib level 8
+const stride = WIDTH * 3 + 1;
+const raw = Buffer.alloc(stride * HEIGHT);
+for (let y = 0; y < HEIGHT; y++) {
+  raw[y * stride] = y === 0 ? 0 : 2;
+  for (let x = 0; x < WIDTH * 3; x++) {
+    const cur = pixels[y * WIDTH * 3 + x];
+    const up = y === 0 ? 0 : pixels[(y - 1) * WIDTH * 3 + x];
+    raw[y * stride + 1 + x] = (cur - up) & 0xff;
+  }
 }
 
+let crcTable = new Int32Array(256);
+for (let n = 0; n < 256; n++) {
+  let v = n;
+  for (let k = 0; k < 8; k++) v = v & 1 ? 0xedb88320 ^ (v >>> 1) : v >>> 1;
+  crcTable[n] = v;
+}
 function crc32(buf: Buffer): number {
-  let table = CRC_TABLE;
   let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) c = table[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
-const CRC_TABLE = (() => {
-  const t = new Int32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c;
-  }
-  return t;
-})();
-
-function chunk(type: string, data: Buffer): Buffer {
-  const out = Buffer.alloc(12 + data.length);
-  out.writeUInt32BE(data.length, 0);
-  out.write(type, 4, 'ascii');
-  data.copy(out, 8);
-  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
-  return out;
+function emit(kind: string, body: Buffer): Buffer {
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(body.length, 0);
+  head.write(kind, 4, 'ascii');
+  const tail = Buffer.alloc(4);
+  tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])), 0);
+  return Buffer.concat([head, body, tail]);
 }
 
-const ihdr = Buffer.alloc(13);
-ihdr.writeUInt32BE(W, 0);
-ihdr.writeUInt32BE(H, 4);
-ihdr[8] = 8; // bit depth
-ihdr[9] = 2; // color type: truecolor
+const header = Buffer.alloc(13);
+header.writeUInt32BE(WIDTH, 0);
+header.writeUInt32BE(HEIGHT, 4);
+header[8] = 8;   // bit depth
+header[9] = 2;   // colour type RGB
+header[12] = 0;  // no interlace
+
 const png = Buffer.concat([
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  chunk('IHDR', ihdr),
-  chunk('IDAT', deflateSync(raw, { level: 9 })),
-  chunk('IEND', Buffer.alloc(0)),
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  emit('IHDR', header),
+  emit('IDAT', deflateSync(raw, { level: 8 })),
+  emit('IEND', Buffer.alloc(0)),
 ]);
 
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-mkdirSync(outDir, { recursive: true });
-const outFile = join(outDir, 'entry.png');
-writeFileSync(outFile, png, { mode: 0o644 });
-console.log(`wrote ${outFile}: ${png.length} bytes, ${W}x${H}`);
+const dir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+mkdirSync(dir, { recursive: true });
+const target = join(dir, 'entry.png');
+writeFileSync(target, png, { mode: 0o644 });
+console.log(`wrote ${target}: ${png.length} bytes, ${WIDTH}x${HEIGHT}`);

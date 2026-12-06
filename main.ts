@@ -138,7 +138,7 @@ function drawRight(text: string, rx: number, y: number, s: number, color: [numbe
   drawText(text, rx - textWidth(text, s), y, s, color);
 }
 
-// ---------- story data: events of 5-6 December 2026, from wire reports ----------
+// ---------- story data: events of Saturday 5 December 2026, from wire reports ----------
 interface Story {
   tag: string;
   color: [number, number, number];
